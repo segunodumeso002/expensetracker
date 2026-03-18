@@ -4,7 +4,7 @@ A full-stack expense tracking application built with **React + Vite** on the fro
 
 ## Live Demo
 
-[View on Netlify](https://your-app.netlify.app) <!-- Replace with your Netlify URL -->
+[View on Netlify](https://nextexpensetracker.netlify.app)
 
 ---
 
