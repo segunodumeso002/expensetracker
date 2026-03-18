@@ -1,0 +1,10 @@
+{
+  "name": "expense-tracker-backend",
+  "version": "1.0.0",
+  "description": "AWS Lambda backend for Expense Tracker portfolio project",
+  "main": "src/handlers/expenses.js",
+  "dependencies": {
+    "@aws-sdk/client-dynamodb": "^3.600.0",
+    "@aws-sdk/lib-dynamodb": "^3.600.0"
+  }
+}

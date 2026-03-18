@@ -1,0 +1,17 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+	:root {
+		font-family: 'Space Grotesk', 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+	}
+
+	body {
+		margin: 0;
+		background:
+			radial-gradient(circle at 15% 20%, rgba(34, 211, 238, 0.2), transparent 35%),
+			radial-gradient(circle at 85% 80%, rgba(16, 185, 129, 0.18), transparent 30%),
+			#020617;
+	}
+}

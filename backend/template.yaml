@@ -1,0 +1,100 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: >
+  Expense Tracker – serverless backend
+  Stack: API Gateway → Lambda (Node 20) → DynamoDB (PAY_PER_REQUEST)
+  Free-tier friendly for portfolio projects.
+
+Globals:
+  Function:
+    Runtime: nodejs20.x
+    Timeout: 10
+    MemorySize: 256
+    Environment:
+      Variables:
+        TABLE_NAME: !Ref ExpensesTable
+        # After deploying frontend to Netlify, replace * with your Netlify URL
+        # e.g. https://your-app.netlify.app
+        ALLOWED_ORIGIN: '*'
+  Api:
+    Cors:
+      AllowMethods: "'GET,POST,PUT,DELETE,OPTIONS'"
+      AllowHeaders: "'Content-Type'"
+      AllowOrigin: "'*'"
+
+Resources:
+
+  # ── Lambda Function ────────────────────────────────────────────────────────
+  ExpensesFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: expense-tracker-expenses
+      Handler: src/handlers/expenses.handler
+      CodeUri: .
+      Description: CRUD handler for expense records
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref ExpensesTable
+      Events:
+        GetExpenses:
+          Type: Api
+          Properties:
+            Path: /expenses
+            Method: GET
+        CreateExpense:
+          Type: Api
+          Properties:
+            Path: /expenses
+            Method: POST
+        UpdateExpense:
+          Type: Api
+          Properties:
+            Path: /expenses/{id}
+            Method: PUT
+        DeleteExpense:
+          Type: Api
+          Properties:
+            Path: /expenses/{id}
+            Method: DELETE
+        # CORS preflight routes
+        OptionsExpenses:
+          Type: Api
+          Properties:
+            Path: /expenses
+            Method: OPTIONS
+        OptionsExpenseById:
+          Type: Api
+          Properties:
+            Path: /expenses/{id}
+            Method: OPTIONS
+
+  # ── DynamoDB Table ─────────────────────────────────────────────────────────
+  ExpensesTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: expense-tracker-expenses
+      BillingMode: PAY_PER_REQUEST   # No provisioned capacity = no idle cost
+      AttributeDefinitions:
+        - AttributeName: userId
+          AttributeType: S
+        - AttributeName: id
+          AttributeType: S
+      KeySchema:
+        - AttributeName: userId    # Partition key
+          KeyType: HASH
+        - AttributeName: id        # Sort key
+          KeyType: RANGE
+
+# ── Outputs ────────────────────────────────────────────────────────────────
+Outputs:
+  ApiUrl:
+    Description: >
+      Paste this URL into your Netlify environment variable VITE_API_URL
+      under: Site Settings > Environment Variables
+    Value: !Sub 'https://${ServerlessRestApi}.execute-api.${AWS::Region}.amazonaws.com/Prod'
+  FunctionArn:
+    Description: Lambda function ARN
+    Value: !GetAtt ExpensesFunction.Arn
+  TableName:
+    Description: DynamoDB table name
+    Value: !Ref ExpensesTable
