@@ -7,8 +7,8 @@ import {
   apiDeleteExpense,
 } from './services/expenseService.js'
 
-const BUDGET_LIMIT = 4000
 const STORAGE_KEY = 'expense-tracker-expenses-v1'
+const SETTINGS_KEY = 'expense-tracker-settings-v1'
 const AnalyticsCharts = lazy(() => import('./components/AnalyticsCharts.jsx'))
 
 const categories = ['Food & Drinks', 'Housing', 'Transport', 'Utilities', 'Health', 'Shopping', 'Education']
@@ -61,6 +61,19 @@ function App() {
   const [editingExpenseId, setEditingExpenseId] = useState(null)
   const [isLoading, setIsLoading] = useState(false)
   const [apiError, setApiError] = useState(null)
+  const [budgetLimit, setBudgetLimit] = useState(() => {
+    try {
+      const stored = localStorage.getItem(SETTINGS_KEY)
+      if (stored) {
+        const { budget } = JSON.parse(stored)
+        if (typeof budget === 'number' && budget > 0) return budget
+      }
+    } catch {}
+    return 4000
+  })
+  const [isEditingBudget, setIsEditingBudget] = useState(false)
+  const [budgetInput, setBudgetInput] = useState('')
+  const [monthOffset, setMonthOffset] = useState(0)
 
   useEffect(() => {
     if (isApiMode) {
@@ -92,11 +105,25 @@ function App() {
     }
   }, [expenses])
 
-  const analytics = useMemo(() => {
-    const totalSpent = expenses.reduce((sum, expense) => sum + expense.amount, 0)
-    const remaining = Math.max(BUDGET_LIMIT - totalSpent, 0)
+  useEffect(() => {
+    localStorage.setItem(SETTINGS_KEY, JSON.stringify({ budget: budgetLimit }))
+  }, [budgetLimit])
 
-    const spendByCategory = expenses.reduce((acc, expense) => {
+  const analytics = useMemo(() => {
+    const now = new Date()
+    const target = new Date(now.getFullYear(), now.getMonth() + monthOffset, 1)
+    const ty = target.getFullYear()
+    const tm = target.getMonth()
+
+    const monthExpenses = expenses.filter((expense) => {
+      const d = new Date(`${expense.date}T00:00:00`)
+      return d.getFullYear() === ty && d.getMonth() === tm
+    })
+
+    const totalSpent = monthExpenses.reduce((sum, expense) => sum + expense.amount, 0)
+    const remaining = Math.max(budgetLimit - totalSpent, 0)
+
+    const spendByCategory = monthExpenses.reduce((acc, expense) => {
       const current = acc[expense.category] ?? 0
       return { ...acc, [expense.category]: current + expense.amount }
     }, {})
@@ -109,23 +136,24 @@ function App() {
 
     return {
       totalSpent,
-      transactions: expenses.length,
+      transactions: monthExpenses.length,
       topCategoryName,
       topCategoryShare,
       remaining,
-      remainingPercent: Math.max(Math.round((remaining / BUDGET_LIMIT) * 100), 0),
-      spentPercent: Math.min(Math.round((totalSpent / BUDGET_LIMIT) * 100), 100),
+      remainingPercent: Math.max(Math.round((remaining / budgetLimit) * 100), 0),
+      spentPercent: Math.min(Math.round((totalSpent / budgetLimit) * 100), 100),
     }
-  }, [expenses])
+  }, [expenses, monthOffset, budgetLimit])
 
   const chartData = useMemo(() => {
     const now = new Date()
-    const currentYear = now.getFullYear()
-    const currentMonth = now.getMonth()
+    const target = new Date(now.getFullYear(), now.getMonth() + monthOffset, 1)
+    const targetYear = target.getFullYear()
+    const targetMonth = target.getMonth()
 
     const currentMonthExpenses = expenses.filter((expense) => {
       const expenseDate = new Date(`${expense.date}T00:00:00`)
-      return expenseDate.getFullYear() === currentYear && expenseDate.getMonth() === currentMonth
+      return expenseDate.getFullYear() === targetYear && expenseDate.getMonth() === targetMonth
     })
 
     const dailyTotals = currentMonthExpenses.reduce((acc, expense) => {
@@ -148,11 +176,11 @@ function App() {
       .sort((a, b) => b.value - a.value)
 
     return {
-      monthLabel: new Intl.DateTimeFormat('en-US', { month: 'long', year: 'numeric' }).format(now),
+      monthLabel: new Intl.DateTimeFormat('en-US', { month: 'long', year: 'numeric' }).format(target),
       dailySpend,
       categorySpend,
     }
-  }, [expenses])
+  }, [expenses, monthOffset])
 
   const validateForm = () => {
     const validationErrors = {}
@@ -274,7 +302,7 @@ function App() {
     {
       label: 'Total Spent',
       value: formatCurrency(analytics.totalSpent),
-      delta: `${analytics.spentPercent}% of ${formatCurrency(BUDGET_LIMIT)} budget`,
+      delta: `${analytics.spentPercent}% of ${formatCurrency(budgetLimit)} budget`,
     },
     {
       label: 'Transactions',
@@ -289,7 +317,7 @@ function App() {
     {
       label: 'Budget Remaining',
       value: formatCurrency(analytics.remaining),
-      delta: `${analytics.remainingPercent}% of ${formatCurrency(BUDGET_LIMIT)} budget left`,
+      delta: `${analytics.remainingPercent}% of ${formatCurrency(budgetLimit)} budget left`,
     },
   ]
 
@@ -338,9 +366,51 @@ function App() {
           </nav>
 
           <div className="mt-8 rounded-2xl bg-gradient-to-br from-cyan-500/20 via-emerald-400/10 to-transparent p-4">
-            <p className="text-xs uppercase tracking-[0.2em] text-cyan-200">Monthly goal</p>
-            <p className="mt-2 text-lg font-medium">Stay under $4,000</p>
-            <p className="mt-1 text-sm text-slate-300">You are currently at {analytics.spentPercent}% of your target budget.</p>
+            <p className="text-xs uppercase tracking-[0.2em] text-cyan-200">Monthly Budget</p>
+            {isEditingBudget ? (
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault()
+                  const val = Number(budgetInput)
+                  if (val > 0) { setBudgetLimit(val); setIsEditingBudget(false) }
+                }}
+                className="mt-2 space-y-2"
+              >
+                <input
+                  type="number"
+                  min="1"
+                  step="0.01"
+                  value={budgetInput}
+                  onChange={(e) => setBudgetInput(e.target.value)}
+                  className="w-full rounded-lg border border-white/20 bg-slate-800 px-3 py-1.5 text-sm outline-none ring-cyan-300/50 focus:ring-2"
+                  autoFocus
+                />
+                <div className="flex gap-2">
+                  <button type="submit" className="rounded-lg bg-emerald-400/20 px-3 py-1 text-xs text-emerald-100 hover:bg-emerald-400/30">
+                    Save
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setIsEditingBudget(false)}
+                    className="rounded-lg border border-white/15 px-3 py-1 text-xs text-slate-300 hover:bg-slate-700"
+                  >
+                    Cancel
+                  </button>
+                </div>
+              </form>
+            ) : (
+              <>
+                <p className="mt-2 text-lg font-medium">Stay under {formatCurrency(budgetLimit)}</p>
+                <p className="mt-1 text-sm text-slate-300">You are currently at {analytics.spentPercent}% of your target budget.</p>
+                <button
+                  type="button"
+                  onClick={() => { setBudgetInput(String(budgetLimit)); setIsEditingBudget(true) }}
+                  className="mt-2 text-xs text-cyan-400 underline hover:text-cyan-300"
+                >
+                  Edit budget
+                </button>
+              </>
+            )}
           </div>
         </aside>
 
@@ -349,7 +419,26 @@ function App() {
             <div className="flex flex-wrap items-start justify-between gap-4">
               <div>
                 <p className="text-xs uppercase tracking-[0.24em] text-cyan-300">Monthly analytics</p>
-                <h2 className="mt-3 text-3xl font-semibold tracking-tight">{chartData.monthLabel} Overview</h2>
+                <div className="mt-3 flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setMonthOffset((o) => o - 1)}
+                    className="rounded-full p-1 text-slate-400 transition hover:bg-slate-700 hover:text-white"
+                    aria-label="Previous month"
+                  >
+                    &#8249;
+                  </button>
+                  <h2 className="text-3xl font-semibold tracking-tight">{chartData.monthLabel} Overview</h2>
+                  <button
+                    type="button"
+                    onClick={() => setMonthOffset((o) => Math.min(o + 1, 0))}
+                    disabled={monthOffset === 0}
+                    className="rounded-full p-1 text-slate-400 transition hover:bg-slate-700 hover:text-white disabled:cursor-not-allowed disabled:opacity-30"
+                    aria-label="Next month"
+                  >
+                    &#8250;
+                  </button>
+                </div>
               </div>
               <button
                 onClick={handleExportCsv}

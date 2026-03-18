@@ -107,13 +107,20 @@ const updateExpense = async (id, data) => {
   }
 
   // ConditionExpression ensures we only update records that exist.
-  await docClient.send(
-    new PutCommand({
-      TableName: TABLE_NAME,
-      Item: item,
-      ConditionExpression: 'attribute_exists(id)',
-    }),
-  )
+  try {
+    await docClient.send(
+      new PutCommand({
+        TableName: TABLE_NAME,
+        Item: item,
+        ConditionExpression: 'attribute_exists(id)',
+      }),
+    )
+  } catch (err) {
+    if (err.name === 'ConditionalCheckFailedException') {
+      return respond(404, { message: 'Expense not found.' })
+    }
+    throw err
+  }
 
   return respond(200, item)
 }
